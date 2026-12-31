@@ -2,7 +2,7 @@
 """Descarga marcadores y momios de ESPN para las 9 ligas y escribe un JSON por día
 (zona horaria America/Mexico_City) en OUT_DIR/days/<YYYY-MM-DD>.json.
 Uso: python3 -I update.py OUT_DIR [dias_atras] [dias_adelante]
-Solo guarda fechas de 2025 y 2026."""
+Solo guarda fechas de 2025, 2026 y 2027."""
 import json, os, sys, urllib.request
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -85,13 +85,13 @@ def main():
                 errors.append(f"{lg} {qd}: {ex}")
         for e in events.values():
             local = datetime.fromisoformat(e["date"].replace("Z", "+00:00")).astimezone(TZ).date()
-            if not (start <= local <= end) or local.year not in (2025, 2026): continue
+            if not (start <= local <= end) or local.year not in (2025, 2026, 2027): continue
             days.setdefault(local.isoformat(), []).append(norm_event(lg, e))
     os.makedirs(os.path.join(out_dir, "days"), exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     d = start
     while d <= end:
-        if d.year in (2025, 2026):
+        if d.year in (2025, 2026, 2027):
             k = d.isoformat()
             games = sorted(days.get(k, []), key=lambda x: x["date"])
             with open(os.path.join(out_dir, "days", k + ".json"), "w") as f:

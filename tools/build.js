@@ -12,7 +12,7 @@ for (const d of dirs) if (fs.existsSync(d)) for (const f of fs.readdirSync(d).fi
 }
 for (const k of Object.keys(days)) {
   const d = days[k];
-  if (k < oldest || !/^202[56]-/.test(k)) { delete days[k]; continue; }
+  if (k < oldest || !/^202[567]-/.test(k)) { delete days[k]; continue; }
   if (k < cutoff) { // días viejos: solo los partidos del parley, para el historial
     const ids = new Set([...(d.parlay?.safe?.legs || []), ...(d.parlay?.value?.legs || [])].map((l) => l.gid));
     days[k] = { date: d.date, updated: d.updated, parlay: d.parlay, props: d.props, games: (d.games || []).filter((g) => ids.has(g.id)) };

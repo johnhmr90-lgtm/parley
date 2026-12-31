@@ -174,6 +174,18 @@ footer{font-size:12px;color:var(--muted);display:grid;gap:6px;border-top:1px sol
 .ask form{display:flex;gap:8px;padding:10px 12px}
 .ask input{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface-2);color:var(--fg);border-radius:999px;padding:10px 14px;font-size:16px}
 .ask .foot{font-size:11px;color:var(--muted);padding:0 14px 10px}
+/* Instalar como app */
+.inst{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--accent);border-radius:12px;background:color-mix(in srgb,var(--accent) 9%,var(--surface))}
+.inst img{width:44px;height:44px;border-radius:10px;flex:none}
+.inst .t{flex:1;min-width:0;font-size:13.5px} .inst .t b{display:block;font-size:15px}
+.isheet{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center}
+.isheet .box{background:var(--surface);color:var(--fg);width:min(480px,100vw);border-radius:18px 18px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));display:grid;gap:14px;max-height:90dvh;overflow:auto}
+.isheet h3{margin:0;font:700 24px var(--f-display);text-transform:uppercase}
+.isheet ol{margin:0;padding-left:22px;display:grid;gap:10px;font-size:15px}
+.isheet .ico{display:inline-flex;vertical-align:middle;width:26px;height:26px;border:1px solid var(--line);border-radius:6px;align-items:center;justify-content:center;background:var(--surface-2);margin:0 2px}
+.isheet .ico svg{width:16px;height:16px}
+.isheet .row{display:flex;gap:8px;flex-wrap:wrap}
+.isheet .btn{padding:10px 14px;font-size:14px}
 </style>
 
 <div class="wrap">
@@ -187,9 +199,15 @@ footer{font-size:12px;color:var(--muted);display:grid;gap:6px;border-top:1px sol
       <button class="btn" id="prev" type="button" aria-label="Día anterior">‹</button>
       <button class="btn" id="today" type="button">Hoy</button>
       <button class="btn" id="next" type="button" aria-label="Día siguiente">›</button>
-      <input type="date" id="datePick" min="2025-01-01" max="2026-12-31" aria-label="Elegir fecha">
+      <input type="date" id="datePick" min="2025-01-01" max="2027-12-31" aria-label="Elegir fecha">
     </div>
   </header>
+  <div class="inst" id="inst" hidden>
+    <img src="app/apple-touch-icon.png" alt="">
+    <div class="t"><b>Bájala como app</b>Ícono en tu pantalla de inicio y pantalla completa. Gratis.</div>
+    <button class="btn primary" id="instBtn" type="button">Instalar</button>
+    <button class="btn" id="instNo" type="button" aria-label="Ocultar">✕</button>
+  </div>
 
   <section aria-labelledby="slipTitle">
     <div class="slips">
@@ -227,7 +245,7 @@ footer{font-size:12px;color:var(--muted);display:grid;gap:6px;border-top:1px sol
   </section>
 
   <footer>
-    <div>Marcadores y momios: ESPN y DraftKings. Horarios en hora del centro de México. Solo temporadas 2025 y 2026.</div>
+    <div>Marcadores y momios: ESPN y DraftKings. Horarios en hora del centro de México. Solo temporadas 2025, 2026 y 2027.</div>
     <div>El pronóstico combina la probabilidad de los momios sin margen de la casa (85 %) con el récord de la temporada y la localía (15 %). El parley seguro busca la mayor probabilidad combinada con momio de 1.70 o más; el de valor, tres selecciones con momio de 2.50 o más. Ningún modelo garantiza resultados: apuesta solo lo que puedas perder y verifica el momio en tu casa de apuestas antes de jugar.</div>
   </footer>
 </div>
@@ -251,7 +269,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const isoLocal = (d) => new Intl.DateTimeFormat("en-CA",{timeZone:TZ}).format(d);
 const addDays = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0,10); };
-const clampDate = (iso) => iso < "2025-01-01" ? "2025-01-01" : iso > "2026-12-31" ? "2026-12-31" : iso;
+const clampDate = (iso) => iso < "2025-01-01" ? "2025-01-01" : iso > "2027-12-31" ? "2027-12-31" : iso;
 const hhmm = (s) => new Intl.DateTimeFormat("es-MX",{timeZone:TZ,hour:"2-digit",minute:"2-digit",hour12:false}).format(new Date(s));
 const longDate = (iso) => new Intl.DateTimeFormat("es-MX",{timeZone:"UTC",weekday:"long",day:"numeric",month:"long",year:"numeric"}).format(new Date(iso+"T12:00:00Z"));
 const shortDate = (iso) => new Intl.DateTimeFormat("es-MX",{timeZone:"UTC",weekday:"short",day:"numeric",month:"short"}).format(new Date(iso+"T12:00:00Z"));
@@ -416,7 +434,7 @@ function gameCard(g){
 }
 function render(){
   $("datePick").value = S.date;
-  $("prev").disabled = S.date <= "2025-01-01"; $("next").disabled = S.date >= "2026-12-31";
+  $("prev").disabled = S.date <= "2025-01-01"; $("next").disabled = S.date >= "2027-12-31";
   const games = S.day?.games || [];
   const byId = Object.fromEntries(games.map(g => [g.id, g]));
   slip($("safeSlip"), S.day?.parlay?.safe, "safe", byId);
@@ -758,6 +776,43 @@ $("askClear").onclick = () => { store.set("askLog", []); $("askLog").innerHTML =
 $("askForm").onsubmit = (e) => { e.preventDefault(); askSend($("askIn").value); };
 $("askSugg").onclick = (e) => { const b = e.target.closest("button"); if (b) askSend(b.textContent); };
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ASK.open) askOpen(false); });
+
+/* ---------- Instalar como app (iPhone: guía paso a paso; Android/PC: instalación directa) ---------- */
+(function(){
+  if (!/github\.io$/.test(location.hostname) && !/[?&]inst=1/.test(location.search)) return;
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  if (standalone) return;
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const chromeIOS = ios && /CriOS/.test(ua), otherIOS = ios && /FxiOS|EdgiOS|OPiOS/.test(ua);
+  let deferred = null;
+  addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); deferred = e; show(); });
+  const hideUntil = store.get("instHide") || 0;
+  function show(){ if (Date.now() > hideUntil) $("inst").hidden = false; }
+  if (ios) show();
+  $("instNo").onclick = () => { $("inst").hidden = true; store.set("instHide", Date.now() + 7 * 864e5); };
+  const SHARE = `<span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg></span>`;
+  const PLUS = `<span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg></span>`;
+  const URL0 = "https://johnhmr90-lgtm.github.io/parley/";
+  $("instBtn").onclick = async () => {
+    if (deferred) { deferred.prompt(); const r = await deferred.userChoice; if (r.outcome === "accepted") $("inst").hidden = true; deferred = null; return; }
+    const steps = chromeIOS
+      ? `<li>Toca el botón Compartir ${SHARE} que está <b>arriba a la derecha</b>, junto a la dirección. Si no lo ves, toca <b>⋯</b> y luego <b>Compartir</b>.</li>`
+      : otherIOS ? `<li>Abre el menú del navegador y toca <b>Compartir</b> ${SHARE}.</li>`
+      : `<li>Toca el botón Compartir ${SHARE} que está <b>abajo al centro</b> de la pantalla.</li>`;
+    const d = document.createElement("div"); d.className = "isheet"; d.innerHTML = `<div class="box" role="dialog" aria-label="Instalar la app">
+      <div style="display:flex;align-items:center;gap:12px"><img src="app/apple-touch-icon.png" alt="" style="width:56px;height:56px;border-radius:13px"><div><h3>Instalar Parley</h3><div class="note">Tarda 10 segundos. No necesita App Store.</div></div></div>
+      <ol>${steps}
+        <li>Desliza el menú hacia abajo y toca <b>Agregar a pantalla de inicio</b> ${PLUS}.</li>
+        <li>Toca <b>Agregar</b>. El ícono verde aparece en tu pantalla de inicio.</li></ol>
+      <div class="note">Si no aparece la opción, baja hasta <b>Editar acciones</b> y actívala. ${chromeIOS ? "En Chrome necesitas iOS 16.4 o más nuevo; si no te sale, ábrela en Safari." : ""}</div>
+      <div class="row">${chromeIOS || otherIOS ? `<a class="btn primary" href="x-safari-${URL0}">Abrir en Safari</a>` : ""}<button class="btn" type="button" data-copy>Copiar link</button><button class="btn" type="button" data-close style="margin-left:auto">Listo</button></div></div>`;
+    d.onclick = async (e) => {
+      if (e.target === d || e.target.closest("[data-close]")) d.remove();
+      const c = e.target.closest("[data-copy]"); if (c) { try { await navigator.clipboard.writeText(URL0); c.textContent = "¡Copiado!"; } catch { prompt("Copia este link:", URL0); } }
+    };
+    document.body.appendChild(d);
+  };
+})();
 
 /* ---------- Arranque ---------- */
 render();
