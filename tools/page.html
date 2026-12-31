@@ -152,6 +152,28 @@ tr:last-child td{border-bottom:0}
 .kpi .v{font-family:var(--f-display);font-size:34px;font-weight:800;line-height:1}
 .kpi .l{font-size:12px;color:var(--muted)}
 footer{font-size:12px;color:var(--muted);display:grid;gap:6px;border-top:1px solid var(--line);padding-top:16px}
+/* Asistente: botón flotante + panel de chat */
+.ask-fab{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));z-index:50;display:flex;align-items:center;gap:8px;background:var(--accent);color:var(--accent-ink);border:0;border-radius:999px;padding:12px 18px;font:700 15px var(--f-body);box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer}
+.ask-fab svg{width:20px;height:20px}
+.ask{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));z-index:60;width:min(420px,calc(100vw - 32px));height:min(640px,calc(100dvh - 32px));background:var(--surface);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.3);display:flex;flex-direction:column;overflow:hidden}
+@media (max-width:560px){.ask{right:0;bottom:0;width:100vw;height:100dvh;border-radius:0;border:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}}
+.ask header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line)}
+.ask header b{font:700 20px var(--f-display);text-transform:uppercase;letter-spacing:.02em}
+.ask .log{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--surface-2)}
+.ask .msg{max-width:92%;padding:10px 12px;border-radius:12px;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
+.ask .msg.me{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:4px}
+.ask .msg.bot{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-bottom-left-radius:4px}
+.ask .msg p{margin:0 0 6px} .ask .msg p:last-child{margin:0}
+.ask .pick{border-top:1px dashed var(--line);padding-top:8px;margin-top:8px}
+.ask .pick:first-child{border:0;padding:0;margin:0}
+.ask .kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px;margin:6px 0}
+.ask .kv span{color:var(--muted)} .ask .kv b{font-family:var(--f-mono);font-weight:700}
+.ask .verdict{font-weight:700} .ask .good{color:var(--win)} .ask .bad{color:var(--loss)} .ask .meh{color:var(--odds)}
+.ask .sugg{display:flex;gap:6px;overflow-x:auto;padding:8px 12px 0;scrollbar-width:none}
+.ask .sugg button{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:6px 11px;font-size:12.5px;font-weight:600;cursor:pointer}
+.ask form{display:flex;gap:8px;padding:10px 12px}
+.ask input{flex:1;min-width:0;border:1px solid var(--line);background:var(--surface-2);color:var(--fg);border-radius:999px;padding:10px 14px;font-size:16px}
+.ask .foot{font-size:11px;color:var(--muted);padding:0 14px 10px}
 </style>
 
 <div class="wrap">
@@ -210,6 +232,14 @@ footer{font-size:12px;color:var(--muted);display:grid;gap:6px;border-top:1px sol
   </footer>
 </div>
 
+<button class="ask-fab" id="askFab" type="button" aria-label="Abrir asistente de apuestas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Pregúntale</button>
+<div class="ask" id="ask" role="dialog" aria-label="Asistente de apuestas" hidden>
+  <header><b>Asistente</b><div style="display:flex;gap:6px"><button class="btn" id="askClear" type="button">Borrar</button><button class="btn" id="askClose" type="button" aria-label="Cerrar">✕</button></div></header>
+  <div class="log" id="askLog" aria-live="polite"></div>
+  <div class="sugg" id="askSugg"></div>
+  <form id="askForm" autocomplete="off"><input id="askIn" enterkeyhint="send" placeholder="Ej. Lakers gana y más de 2.5 en el América"><button class="btn primary" type="submit">Enviar</button></form>
+  <div class="foot">Analiza con los momios de DraftKings y el récord de la temporada. No garantiza resultados.</div>
+</div>
 <script id="embedded" type="application/json">/*DATA*/</script>
 <script>
 /*MODEL*/
@@ -561,6 +591,173 @@ $("next").onclick = () => go(addDays(S.date,1));
 $("today").onclick = () => go(isoLocal(new Date()));
 $("datePick").onchange = (e) => e.target.value && go(e.target.value);
 $("chips").onclick = (e) => { const b = e.target.closest("[data-lg]"); if (!b) return; S.lg = b.dataset.lg; store.set("lg", S.lg); render(); };
+
+/* ---------- Asistente (chat) ----------
+   Entiende frases como "Lakers gana", "empate América", "más de 2.5 Chivas", "Chiefs -3.5 a 1.90",
+   "Lakers y Celtics" (parley). Busca el partido de hoy, mañana o pasado y lo evalúa con el modelo. */
+const ASK = { pool: null, poolAt: 0, open: false };
+const nrm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const ALIAS = [[/\bchivas\b/g,"guadalajara"],[/\brayados\b/g,"monterrey"],[/\bla maquina\b/g,"cruz azul"],[/\bxolos\b/g,"tijuana"],[/\bbarca\b/g,"barcelona"],[/\batleti\b|\batletico( de)? madrid\b/g,"atletico madrid"],[/\bjuve\b/g,"juventus"],[/\bpsg\b/g,"paris saint-germain"],[/\bman(chester)? united\b|\bel united\b/g,"manchester united"],[/\bman(chester)? city\b|\bel city\b/g,"manchester city"],[/\bel madrid\b/g,"real madrid"],[/\bel inter\b/g,"internazionale"],[/\bel milan\b/g,"ac milan"],[/\bel bayern\b/g,"bayern munich"],[/\bel dortmund\b|\bel borussia\b/g,"dortmund"],[/\blos pumas\b/g,"pumas"],[/\blas aguilas\b/g,"america"]];
+const STOPW = new Set("fc cf club de del la las los el the city united real sporting athletic san new york angeles saint st sc ac as cd ud rc vfb vfl tsg fsv bayer borussia deportivo atletico football hockey golden".split(" "));
+const ESW = new Set("la de el en y a o se me lo al mas no si un es".split(" "));
+function teamKeys(t){
+  const n = nrm(t.n), keys = [{ k: n, w: 100 + n.length }];
+  n.split(/[\s\-.]+/).forEach(w => { if (w.length >= 3 && !STOPW.has(w)) keys.push({ k: w, w: w.length }); });
+  const ab = nrm(t.ab); if (ab.length >= 2 && !ESW.has(ab)) keys.push({ k: ab, w: 2 });
+  return keys;
+}
+const hasWord = (txt, w) => new RegExp("(^|[^a-z0-9])" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^a-z0-9])").test(txt);
+async function askPool(){
+  if (ASK.pool && Date.now() - ASK.poolAt < 120000) return ASK.pool;
+  const t0 = isoLocal(new Date()), days = [t0, addDays(t0,1), addDays(t0,2)], out = [];
+  for (const d of days) {
+    let gs = S.day?.date === d ? S.day.games : S.liveGames[d] || S.emb?.days?.[d]?.games;
+    if (!gs && S.mode === "live") { try { gs = S.liveGames[d] = await liveDay(d); } catch { gs = []; } }
+    (gs || []).forEach(g => out.push({ ...g, _day: d }));
+  }
+  ASK.pool = out; ASK.poolAt = Date.now(); return out;
+}
+function findTeams(txt, pool){
+  let best = 0, hits = [];
+  for (const g of pool) for (const side of ["home","away"]) {
+    let sc = 0; for (const { k, w } of teamKeys(g[side])) if (w > sc && hasWord(txt, k)) sc = w;
+    if (!sc) continue;
+    if (sc > best) { best = sc; hits = []; }
+    if (sc === best) hits.push({ g, side: side === "home" ? "H" : "A" });
+  }
+  return hits.slice(0, 3);
+}
+function parseSeg(raw){
+  let t = " " + nrm(raw) + " "; ALIAS.forEach(([re, v]) => t = t.replace(re, v));
+  const m = {};
+  let x;
+  if ((x = t.match(/(?:momio|paga|@|\ba\b)\s*(\d{1,2}\.\d{1,2})\b/))) { const d = +x[1]; if (d > 1 && d < 40) m.userDec = d; t = t.replace(x[0], " "); }
+  else if ((x = t.match(/(?:momio|paga|@|\ba\b)?\s*([+-]\d{3,4})\b/))) { m.userDec = M.dec(+x[1]); t = t.replace(x[0], " "); }
+  if ((x = t.match(/(?:mas de|over|altas?|arriba de|alta de)\s*(\d+(?:\.\d+)?)?/))) { m.type = "tot"; m.side = "O"; m.line = x[1] ? +x[1] : null; }
+  else if ((x = t.match(/(?:menos de|under|bajas?|abajo de|baja de)\s*(\d+(?:\.\d+)?)?/))) { m.type = "tot"; m.side = "U"; m.line = x[1] ? +x[1] : null; }
+  else if (/empat|\bdraw\b/.test(t)) m.type = "draw";
+  else if ((x = t.match(/(^|\s)([+-]\d{1,2}(?:\.\d)?)(?=\s|$)/))) { m.type = "sp"; m.line = +x[2]; }
+  else if (/handicap|spread|ventaja|\blinea\b/.test(t)) m.type = "sp";
+  else m.type = "ml";
+  m.flip = /pierde|pierda|no gana/.test(t);
+  m.txt = t; return m;
+}
+const f2 = (d) => d.toFixed(2);
+function verdict(ev, n = 1){ return ev >= 0.02 ? ["good","✅ Tiene valor: el momio paga más de lo que debería"] : ev > -0.055 * n ? ["meh","🟡 Precio normal: solo pagas el margen de la casa"] : ["bad","❌ Mal pagada: el momio paga menos de lo que debería"]; }
+function riskTxt(p){ return p >= 0.7 ? "muy probable" : p >= 0.58 ? "probable" : p >= 0.47 ? "pareja" : p >= 0.35 ? "arriesgada" : "muy arriesgada"; }
+function gameLine(g){
+  const when = g.state === "pre" ? `${g._day === isoLocal(new Date()) ? "hoy" : shortDate(g._day)} ${hhmm(g.date)}` : g.state === "in" ? `EN VIVO ${esc(g.detail || "")} · ${g.away.score}-${g.home.score}` : `Final ${g.away.score}-${g.home.score}`;
+  return `<b>${esc(g.away.n)} @ ${esc(g.home.n)}</b> <span class="note">${esc(L[g.lg]?.name || "")} · ${when}</span>`;
+}
+function analyzeOne(hit, m){
+  const { g } = hit, P = M.predict(g);
+  let side = hit.side; if (m.flip && m.type === "ml") side = side === "H" ? "A" : "H";
+  let leg = null, note = "";
+  if (m.type === "ml") leg = P.legs.find(l => l.type === "ml" && l.side === side);
+  else if (m.type === "draw") { const d = g.odds?.mlD; if (d != null) leg = { label: "Empate", dec: M.r2(M.dec(d)), p: P.probs.D, gid: g.id, type: "draw" }; }
+  else if (m.type === "tot") { leg = P.legs.find(l => l.type === "tot" && l.side === m.side); if (leg && m.line != null && m.line !== leg.line) note = `La casa tiene la línea en ${leg.line}, no en ${m.line}. Analizo ${leg.line}.`; }
+  else if (m.type === "sp") { leg = P.legs.find(l => l.type === "sp" && l.side === side); if (leg && m.line != null && m.line !== leg.line) note = `La línea de la casa es ${leg.line > 0 ? "+" : ""}${leg.line}, no ${m.line > 0 ? "+" : ""}${m.line}. Analizo esa.`; }
+  const name = side === "H" ? g.home.n : g.away.n;
+  if (!leg) {
+    const p = m.type === "draw" ? P.probs.D : P.probs[side];
+    if (m.type === "draw" && L[g.lg]?.sport !== "soccer") return { html: `<div class="pick">${gameLine(g)}<p>En ${esc(L[g.lg].name)} no hay empate en la apuesta de ganador.</p></div>` };
+    return { html: `<div class="pick">${gameLine(g)}<p>Todavía no hay momio para esa apuesta${g.state !== "pre" ? " (el partido ya empezó)" : ""}. Probabilidad estimada de ${m.type === "draw" ? "empate" : "que gane " + esc(name)}: <b>${pct(p)}</b> (${riskTxt(p)}), momio justo ${f2(1/p)}.</p></div>`, leg: p ? { p, dec: null, gid: g.id, label: name } : null };
+  }
+  const dec = m.userDec || leg.dec, ev = leg.p * dec - 1, [vc, vt] = verdict(ev);
+  const alt = P.legs.filter(l => l !== leg && l.p > leg.p + 0.05 && l.dec >= 1.3).sort((a,b) => b.p - a.p)[0];
+  let live = "";
+  if (g.state !== "pre") { const r = M.evalLeg(leg.type === "draw" ? { type: "sp", side: "H", line: 0.0001 } : leg, g); live = `<p>${g.state === "post" ? "Resultado" : "Ahorita"}: <b>${/win/.test(r) ? "va ganando ✅" : /loss/.test(r) ? "va perdiendo ❌" : "empatada"}</b>${g.state === "post" ? " (ya terminó)" : ""}.</p>`; if (leg.type === "draw") live = ""; if (g.state === "in") live += `<p class="note">Ya empezó: el análisis usa los momios previos al partido; en vivo cambian.</p>`; }
+  return { leg: { ...leg, dec }, html: `<div class="pick">${gameLine(g)}
+    <p style="margin-top:4px"><b>${esc(leg.label)}</b></p>${note ? `<p class="note">${esc(note)}</p>` : ""}
+    <div class="kv"><span>Probabilidad</span><b>${pct(leg.p)} · ${riskTxt(leg.p)}</b><span>Momio ${m.userDec ? "tuyo" : "casa"}</span><b>${f2(dec)} (${M.toAmerican(dec)})</b><span>Momio justo</span><b>${f2(1/leg.p)}</b><span>Valor esperado</span><b class="${vc}">${ev >= 0 ? "+" : ""}${Math.round(ev*100)}% por peso</b></div>
+    <p class="verdict ${vc}">${vt}</p>${live}${alt ? `<p class="note">Más seguro en este partido: <b>${esc(alt.label)}</b> a ${f2(alt.dec)} (${pct(alt.p)}).</p>` : ""}</div>` };
+}
+function parlayBox(legs){
+  const ok = legs.filter(l => l && l.dec);
+  if (ok.length < 2) return "";
+  const gids = new Set(ok.map(l => l.gid)), dec = ok.reduce((x,l) => x*l.dec, 1), p = ok.reduce((x,l) => x*l.p, 1), ev = p*dec - 1, [vc, vt] = verdict(ev, ok.length);
+  return `<div class="pick"><p class="eyebrow">Como parley de ${ok.length}</p>
+    <div class="kv"><span>Momio total</span><b>${f2(dec)} (${M.toAmerican(dec)})</b><span>Probabilidad</span><b>${pct(p)} · ${riskTxt(p)}</b><span>Valor esperado</span><b class="${vc}">${ev >= 0 ? "+" : ""}${Math.round(ev*100)}%</b></div>
+    <p class="verdict ${vc}">${vt}</p>${dec < 1.7 ? `<p class="note">Queda abajo de 1.70.</p>` : ""}${gids.size < ok.length ? `<p class="note bad">Ojo: hay dos selecciones del mismo partido; muchas casas no lo permiten y el cálculo asume que son independientes.</p>` : ""}</div>`;
+}
+function todayParlay(pool){
+  const t0 = isoLocal(new Date());
+  return (S.day?.date === t0 && S.day.parlay) || S.emb?.days?.[t0]?.parlay || store.get("parlay:" + t0) || M.buildParlays(pool.filter(g => g._day === t0 && g.state === "pre"));
+}
+async function answer(q){
+  const pool = await askPool(), t = nrm(q);
+  if (!pool.length) return `<p>Todavía no cargan los partidos. Intenta en unos segundos.</p>`;
+  const upcoming = pool.filter(g => g.state === "pre");
+  // Separar en selecciones: "y", comas, "+", saltos de línea
+  const segs = q.split(/\s+y\s+|,|;|\n|\s\+\s|\s+con\s+|\s+junto con\s+/i).map(s => s.trim()).filter(Boolean);
+  const results = []; let lastHit = null;
+  for (const s of segs) {
+    const m = parseSeg(s); let hits = findTeams(m.txt, pool);
+    if (!hits.length && lastHit && m.type === "tot") hits = [lastHit];
+    if (!hits.length) continue;
+    if (hits.length > 1 && new Set(hits.map(h => h.g.id)).size > 1) results.push({ html: `<p class="note">"${esc(s)}" coincide con varios equipos; te muestro todos.</p>` });
+    hits.forEach(h => results.push(analyzeOne(h, m))); lastHit = hits[0];
+  }
+  if (results.length) {
+    const legs = results.map(r => r.leg).filter(Boolean);
+    return results.map(r => r.html).join("") + (segs.length > 1 ? parlayBox(legs) : "");
+  }
+  if (/valor|conviene|ventaja/.test(t)) {
+    const legs = upcoming.flatMap(g => M.predict(g).legs.map(l => ({ ...l, g }))).filter(l => l.p >= 0.45 && l.dec >= 1.3 && l.ev > 0).sort((a,b) => b.ev - a.ev).slice(0, 5);
+    if (!legs.length) return `<p>Ahorita no veo apuestas con valor positivo en los próximos partidos. El mercado está bien calibrado.</p>`;
+    return `<p>Las selecciones donde el modelo ve más valor (hoy a pasado mañana):</p>` + legs.map(l => `<div class="pick"><b>${esc(l.label)}</b> <span class="note">${esc(l.match)} · ${shortDate(l.g._day)} ${hhmm(l.start)}</span><div class="kv"><span>Momio</span><b>${f2(l.dec)}</b><span>Probabilidad</span><b>${pct(l.p)}</b><span>Valor</span><b class="good">+${Math.round(l.ev*100)}%</b></div></div>`).join("");
+  }
+  if (/prop/.test(t)) {
+    const pr = Object.values(S.emb?.days || {}).filter(d => d.date >= isoLocal(new Date()) && d.props?.picks?.length).flatMap(d => d.props.picks).filter(p => !p.result);
+    return pr.length ? `<p>Props NFL activas:</p><ul style="margin:0;padding-left:18px">${pr.map(p => `<li>${esc(p.label)} <span class="note">(prom. ${p.avg})</span></li>`).join("")}</ul><p class="note">Momio aproximado 1.87 cada una.</p>` : `<p>No hay props NFL activas por ahora. Salen los días con partido de NFL.</p>`;
+  }
+  if (/parle|recomien|que (le )?apuest|seguro|hoy|manana/.test(t)) {
+    const p = todayParlay(pool);
+    if (!p?.safe) return `<p>Hoy no hay un parley que cumpla el momio mínimo de 1.70.</p>`;
+    return `<p>El parley del día:</p>${p.safe.legs.map(l => `<div class="pick"><b>${esc(l.label)}</b> <span class="note">${esc(l.match)} · ${hhmm(l.start)}</span> <b class="num" style="color:var(--odds)">${f2(l.dec)}</b></div>`).join("")}<div class="kv"><span>Momio total</span><b>${f2(p.safe.dec)}</b><span>Probabilidad</span><b>${pct(p.safe.p)}</b></div>${p.locked ? "" : `<p class="note">Todavía es provisional; se fija a las 5:41 a.m.</p>`}<p class="note">Escribe un equipo para analizar tu propia apuesta.</p>`;
+  }
+  const ex = upcoming.slice(0, 1)[0];
+  return `<p>No encontré ese equipo en los partidos de hoy, mañana o pasado mañana.</p><p>Prueba así:</p><ul style="margin:0;padding-left:18px"><li>${ex ? esc(ex.home.n.split(" ").pop()) + " gana" : "Lakers gana"}</li><li>Empate América</li><li>Más de 2.5 en el Madrid</li><li>Chiefs -3.5 a 1.90</li><li>Lakers y Celtics (como parley)</li><li>¿Dónde hay valor hoy?</li></ul>`;
+}
+function askAdd(who, html){
+  const d = document.createElement("div"); d.className = "msg " + who; d.innerHTML = html; $("askLog").appendChild(d);
+  $("askLog").scrollTop = $("askLog").scrollHeight;
+  const h = (store.get("askLog") || []).concat([[who, html]]).slice(-40); store.set("askLog", h);
+}
+async function askSugg(){
+  const pool = await askPool(), up = pool.filter(g => g.state === "pre" && g.odds);
+  const s = ["¿Qué me recomiendas hoy?", "¿Dónde hay valor hoy?"];
+  if (up[0]) s.push(`${up[0].home.n.split(" ").pop()} gana`);
+  if (up[1] && L[up[1].lg].sport === "soccer") s.push(`Empate ${up[1].home.n}`); else if (up[1]) s.push(`Más de ${up[1].odds.ou ?? ""} ${up[1].away.n.split(" ").pop()}`.replace("  ", " "));
+  if (up[0] && up[2]) s.push(`${up[0].home.n.split(" ").pop()} y ${up[2].home.n.split(" ").pop()}`);
+  $("askSugg").innerHTML = s.map(x => `<button type="button">${esc(x)}</button>`).join("");
+}
+async function askSend(q){
+  q = q.trim(); if (!q) return;
+  askAdd("me", esc(q)); $("askIn").value = "";
+  const wait = document.createElement("div"); wait.className = "msg bot"; wait.textContent = "Analizando…"; $("askLog").appendChild(wait);
+  let html; try { html = await answer(q); } catch (e) { html = `<p>Algo falló al analizar. Intenta de nuevo.</p>`; }
+  wait.remove(); askAdd("bot", html);
+}
+function askOpen(v){
+  ASK.open = v; $("ask").hidden = !v; $("askFab").hidden = v;
+  if (v) {
+    if (!$("askLog").children.length) {
+      const h = store.get("askLog") || [];
+      if (h.length) h.forEach(([w, x]) => { const d = document.createElement("div"); d.className = "msg " + w; d.innerHTML = x; $("askLog").appendChild(d); });
+      else askAdd("bot", `<p>¡Hola! Dime qué apuesta estás pensando y te digo si conviene.</p><p class="note">Ej. "Lakers gana", "empate América", "más de 2.5 Madrid", "Chiefs -3.5 a 1.90" o varias juntas con "y" para analizarlas como parley.</p>`);
+      $("askLog").scrollTop = $("askLog").scrollHeight;
+    }
+    askSugg().catch(() => {});
+    if (matchMedia("(min-width:561px)").matches) $("askIn").focus();
+  }
+}
+$("askFab").onclick = () => askOpen(true);
+$("askClose").onclick = () => askOpen(false);
+$("askClear").onclick = () => { store.set("askLog", []); $("askLog").innerHTML = ""; askOpen(true); };
+$("askForm").onsubmit = (e) => { e.preventDefault(); askSend($("askIn").value); };
+$("askSugg").onclick = (e) => { const b = e.target.closest("button"); if (b) askSend(b.textContent); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ASK.open) askOpen(false); });
 
 /* ---------- Arranque ---------- */
 render();
